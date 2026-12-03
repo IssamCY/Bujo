@@ -1,3 +1,6 @@
-2026-11-03 11:26:07,972 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
-2026-11-03 11:26:07,972 | ERROR    | bujo.journal | Entrée introuvable : id=999
-2026-11-03 11:26:07,972 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
+2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
+2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Entrée introuvable : id=999
+2026-11-27 10:23:15,428 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
+2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> migree
+2026-11-27 10:23:15,428 | ERROR    | bujo.journal | L'entrée 4 (Note) ne peut pas être migrée
+2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Daily Log introuvable : 2000-01-01
