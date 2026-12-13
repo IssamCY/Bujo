@@ -15,6 +15,7 @@ from bujo.exceptions import (
     LogNotFoundError,
 )
 from bujo.export import daily_log_to_markdown, month_to_markdown
+from bujo.search import search_entries
 from bujo.models import (
     Entry,
     Event,
@@ -190,6 +191,31 @@ class Journal:
         for collection in self._collections.values():
             collection.remove(entry_id)
         logger.info("Entrée supprimée : id=%d", entry_id)
+
+    def search(self, entry_type: type[Entry] | None = None,
+               state: TaskState | None = None,
+               signifier: Signifier | None = None,
+               start: date | None = None, end: date | None = None,
+               keyword: str | None = None) -> list[Entry]:
+        """Retourne les entrées qui respectent tous les critères donnés.
+
+        Exemple : search(entry_type=Task, signifier=Signifier.PRIORITY,
+        start=date(2026, 12, 1), keyword="rapport"). Voir
+        bujo.search.search_entries pour le détail des critères.
+        """
+        return search_entries(self._entries.values(), entry_type, state,
+                              signifier, start, end, keyword)
+
+    def find_by_name(self, name: str) -> list[Entry]:
+        """Retourne les entrées qui portent exactement ce nom.
+
+        Facilité secondaire : plusieurs entrées peuvent avoir le même nom,
+        c'est l'identifiant qui reste la référence. Les majuscules et les
+        espaces autour du nom ne comptent pas.
+        """
+        wanted = name.strip().casefold()
+        return [e for e in self._entries.values()
+                if e.name.casefold() == wanted]
 
     def pending_tasks(self) -> list[Task]:
         """Retourne les tâches à faire, dans l'ordre de création."""
