@@ -14,6 +14,7 @@ from bujo.exceptions import (
     InvalidTransitionError,
     LogNotFoundError,
 )
+from bujo.export import daily_log_to_markdown, month_to_markdown
 from bujo.models import (
     Entry,
     Event,
@@ -376,6 +377,25 @@ class Journal:
         logger.debug("Affichage du Future Log à partir de %s",
                      f"{view.start:%m/%Y}")
         return view.render(self._monthly_logs, events)
+
+    def export_daily_log_markdown(self, day: date) -> str:
+        """Retourne le Daily Log du jour en Markdown.
+
+        Un jour sans entrée donne un log vide (pas d'erreur).
+        """
+        day = to_day(day)
+        log = self._daily_logs.get(day)
+        logger.info("Export Markdown du Daily Log du %s", day)
+        return daily_log_to_markdown(log if log is not None
+                                     else DailyLog(day))
+
+    def export_month_markdown(self, month: date) -> str:
+        """Retourne tout le mois en Markdown : calendrier, tâches, jours."""
+        first = month_start(month)
+        events = [e for e in self._entries.values() if isinstance(e, Event)]
+        logger.info("Export Markdown du mois %s", f"{first:%m/%Y}")
+        return month_to_markdown(first, self._monthly_logs.get(first),
+                                 events, self.daily_logs())
 
     # ------------------------------------------------------------------
     # Collections et index
