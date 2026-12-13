@@ -27,3 +27,15 @@ class LogNotFoundError(BujoError):
 
 class InvalidSignifierError(BujoError):
     """Le signifiant fourni n'existe pas (priorité ou idée seulement)."""
+
+
+class CollectionNotFoundError(BujoError):
+    """Aucune collection ne porte ce nom."""
+
+
+class DuplicateCollectionError(BujoError):
+    """Une collection porte déjà ce nom."""
+
+
+class InvalidJournalFileError(BujoError):
+    """Le fichier de sauvegarde est illisible ou mal formé."""
