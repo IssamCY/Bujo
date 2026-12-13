@@ -2,16 +2,27 @@
 
 import logging
 from datetime import date, time, timedelta
+from typing import Any
 
 from bujo.exceptions import (
+    BujoError,
     CollectionNotFoundError,
     DuplicateCollectionError,
     EntryNotFoundError,
     InvalidDateError,
+    InvalidJournalFileError,
     InvalidTransitionError,
     LogNotFoundError,
 )
-from bujo.models import Entry, Event, Note, Signifier, Task, TaskState
+from bujo.models import (
+    Entry,
+    Event,
+    Note,
+    Signifier,
+    Task,
+    TaskState,
+    entry_from_dict,
+)
 from bujo.pages import (
     Collection,
     DailyLog,
@@ -26,6 +37,9 @@ logger = logging.getLogger(__name__)
 
 # Une page du journal : un Daily Log ou un Monthly Log.
 Page = DailyLog | MonthlyLog
+
+# Version du format de sauvegarde : à augmenter si la structure change.
+FORMAT_VERSION = 1
 
 
 def count_text(count: int) -> str:
@@ -466,6 +480,92 @@ class Journal:
         return "\n".join(lines)
 
     # ------------------------------------------------------------------
+    # Conversion en dictionnaire (sauvegarde)
+    # ------------------------------------------------------------------
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retourne tout le journal sous forme de dictionnaire.
+
+        Chaque entrée indique sa page (« daily » ou « monthly » et sa
+        date) ; les collections gardent la liste des ids qu'elles
+        contiennent. Le compteur d'ids est sauvegardé pour qu'un id
+        supprimé ne soit jamais réattribué après rechargement.
+        """
+        entries = []
+        for entry in self._entries.values():
+            data = entry.to_dict()
+            home = self._homes[entry.id]
+            if isinstance(home, DailyLog):
+                data["page"] = {"kind": "daily",
+                                "date": home.day.isoformat()}
+            else:
+                data["page"] = {"kind": "monthly",
+                                "date": home.month.isoformat()}
+            entries.append(data)
+        collections = [
+            {"name": c.name, "description": c.description,
+             "entry_ids": [entry.id for entry in c.entries]}
+            for c in self._collections.values()
+        ]
+        return {"format": FORMAT_VERSION, "next_id": self._next_id,
+                "entries": entries, "collections": collections}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Journal":
+        """Recrée un journal à partir de to_dict.
+
+        Lève InvalidJournalFileError si le dictionnaire est mal formé
+        (clé manquante, mauvais type, date invalide, id en double...).
+        Rien n'est exécuté : les données sont seulement lues et vérifiées.
+        """
+        try:
+            journal = cls._build_from_dict(data)
+        except (KeyError, TypeError, ValueError, AttributeError,
+                BujoError) as error:
+            logger.error("Journal illisible : %s (%s)",
+                         type(error).__name__, error)
+            raise InvalidJournalFileError(
+                f"Données de journal invalides : {error!r}"
+            ) from error
+        logger.info("Journal rechargé : %d entrée(s), %d collection(s)",
+                    len(journal._entries), len(journal._collections))
+        return journal
+
+    @classmethod
+    def _build_from_dict(cls, data: dict[str, Any]) -> "Journal":
+        """Construit le journal ; les erreurs sont traitées par from_dict."""
+        if data["format"] != FORMAT_VERSION:
+            raise ValueError(f"format inconnu : {data['format']!r}")
+        journal = cls()
+        for entry_data in data["entries"]:
+            entry = entry_from_dict(entry_data)
+            if not isinstance(entry.id, int) or entry.id < 1:
+                raise ValueError(f"id invalide : {entry.id!r}")
+            if entry.id in journal._entries:
+                raise ValueError(f"id en double : {entry.id}")
+            journal._place(entry, journal._page_from_dict(entry_data["page"]))
+        next_id = data["next_id"]
+        if not isinstance(next_id, int) or next_id <= max(journal._entries,
+                                                          default=0):
+            raise ValueError(f"compteur d'ids invalide : {next_id!r}")
+        journal._next_id = next_id
+        for collection_data in data["collections"]:
+            collection = journal.create_collection(
+                collection_data["name"], collection_data["description"])
+            for entry_id in collection_data["entry_ids"]:
+                collection.add(journal.get_entry(entry_id))
+        return journal
+
+    def _page_from_dict(self, page: dict[str, Any]) -> Page:
+        """Retourne (et crée si besoin) la page décrite par un dictionnaire."""
+        day = date.fromisoformat(page["date"])
+        if page["kind"] == "daily":
+            return self._daily_log(day)
+        if page["kind"] == "monthly":
+            return self._monthly_log(month_start(day))
+        raise ValueError(f"type de page inconnu : {page['kind']!r}")
+
+    # ------------------------------------------------------------------
     # Méthodes privées
     # ------------------------------------------------------------------
 
@@ -495,12 +595,16 @@ class Journal:
 
     def _register(self, entry: Entry, log: Page) -> None:
         """Range l'entrée dans le log et prépare l'identifiant suivant."""
-        log.add(entry)
-        self._entries[entry.id] = entry
-        self._homes[entry.id] = log
+        self._place(entry, log)
         self._next_id += 1
         logger.info("Entrée ajoutée : id=%d, type=%s, nom=%s",
                     entry.id, type(entry).__name__, entry.name)
+
+    def _place(self, entry: Entry, log: Page) -> None:
+        """Écrit l'entrée dans le log et l'indexe par son identifiant."""
+        log.add(entry)
+        self._entries[entry.id] = entry
+        self._homes[entry.id] = log
 
     def _copy_task(self, task: Task, log_date: date, log: Page) -> Task:
         """Écrit dans le log une copie « à faire » de la tâche et la retourne.
