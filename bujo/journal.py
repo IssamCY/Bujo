@@ -1,4 +1,4 @@
-"""Journal : entrées, Daily/Monthly Logs, signifiants et migration."""
+"""Journal : entrées, logs, signifiants, migration et Future Log."""
 
 import logging
 from datetime import date, time, timedelta
@@ -12,6 +12,7 @@ from bujo.exceptions import (
 from bujo.models import Entry, Event, Note, Signifier, Task, TaskState
 from bujo.pages import (
     DailyLog,
+    FutureLog,
     MonthlyLog,
     month_start,
     next_month,
@@ -75,6 +76,23 @@ class Journal:
                     signifier=signifier)
         self._register(task, self._monthly_log(first))
         return task
+
+    def add_future_task(self, name: str, month: date, description: str = "",
+                        signifier: Signifier | None = None) -> Task:
+        """Note une tâche dans le Future Log, sur un mois à venir.
+
+        La tâche est écrite dans le Monthly Log de ce mois, qui doit être
+        postérieur au mois en cours (sinon InvalidDateError). Retourne la
+        tâche créée.
+        """
+        first = month_start(month)
+        if first <= month_start(date.today()):
+            logger.error("Tâche future refusée : %s n'est pas à venir",
+                         f"{first:%m/%Y}")
+            raise InvalidDateError(
+                "Le mois d'une tâche future doit être après le mois en cours"
+            )
+        return self.add_monthly_task(name, description, first, signifier)
 
     def add_event(self, name: str, event_date: date, description: str = "",
                   event_time: time | None = None,
@@ -311,6 +329,25 @@ class Journal:
             log = MonthlyLog(first)
         events = [e for e in self._entries.values() if isinstance(e, Event)]
         return log.render(events)
+
+    def future_log(self, start: date | None = None,
+                   months: int = 6) -> FutureLog:
+        """Retourne la vue Future Log de « months » mois.
+
+        Sans start, la vue commence au mois suivant le mois en cours.
+        """
+        if start is None:
+            start = next_month(date.today())
+        return FutureLog(start, months)
+
+    def render_future_log(self, start: date | None = None,
+                          months: int = 6) -> str:
+        """Retourne le Future Log en rapid logging (voir future_log)."""
+        events = [e for e in self._entries.values() if isinstance(e, Event)]
+        view = self.future_log(start, months)
+        logger.debug("Affichage du Future Log à partir de %s",
+                     f"{view.start:%m/%Y}")
+        return view.render(self._monthly_logs, events)
 
     # ------------------------------------------------------------------
     # Méthodes privées

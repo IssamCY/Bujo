@@ -1,8 +1,8 @@
-"""Pages du journal : Daily Logs et Monthly Logs (niveau 2)."""
+"""Pages du journal : Daily Logs, Monthly Logs et Future Log."""
 
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
 
 from bujo.exceptions import InvalidDateError
@@ -44,6 +44,18 @@ def next_month(value: date) -> date:
     if first.month == 12:
         return date(first.year + 1, 1, 1)
     return date(first.year, first.month + 1, 1)
+
+
+def month_title(first: date) -> str:
+    """Retourne le nom du mois avec l'année, par exemple « Décembre 2026 »."""
+    return f"{MONTH_NAMES[first.month - 1].capitalize()} {first.year}"
+
+
+def calendar_line(event: Event) -> str:
+    """Retourne la ligne de calendrier d'un événement : « 10 jeu ○ Nom »."""
+    abbreviation = DAY_ABBREVIATIONS[event.event_date.weekday()]
+    return (f"  {event.event_date.day:>2} {abbreviation} "
+            f"{event.label()}{event.time_text()}")
 
 
 class Log(ABC):
@@ -141,8 +153,7 @@ class MonthlyLog(Log):
 
     def title(self) -> str:
         """Retourne le titre, par exemple « Décembre 2026 »."""
-        month_name = MONTH_NAMES[self._month.month - 1].capitalize()
-        return f"{month_name} {self._month.year}"
+        return month_title(self._month)
 
     def calendar(self, events: Iterable[Event]) -> list[Event]:
         """Retourne les événements du mois, triés par date puis par heure.
@@ -161,10 +172,7 @@ class MonthlyLog(Log):
         lines = [title, "=" * len(title), "Calendrier"]
         calendar = self.calendar(events)
         if calendar:
-            for event in calendar:
-                abbreviation = DAY_ABBREVIATIONS[event.event_date.weekday()]
-                lines.append(f"  {event.event_date.day:>2} {abbreviation} "
-                             f"{event.label()}{event.time_text()}")
+            lines.extend(calendar_line(event) for event in calendar)
         else:
             lines.append("  (aucun événement)")
         lines.append("Tâches du mois")
@@ -172,4 +180,73 @@ class MonthlyLog(Log):
             lines.extend(f"  {entry}" for entry in self._entries.values())
         else:
             lines.append(f"  {NO_ENTRY_TEXT}")
+        return "\n".join(lines)
+
+
+class FutureLog:
+    """Future Log : vue des mois à venir, pour ce qui est prévu plus tard.
+
+    Comme le calendrier d'un Monthly Log, cette vue n'est pas stockée :
+    elle est calculée à l'affichage. Pour chaque mois de la période, elle
+    reprend les tâches de son Monthly Log (tâches planifiées ou ajoutées
+    sur ce mois) et les événements dont la date tombe dans ce mois.
+    """
+
+    def __init__(self, start: date, months: int = 6) -> None:
+        """Crée la vue de « months » mois à partir du mois de start.
+
+        Lève InvalidDateError si start n'est pas une date ou si months
+        est inférieur à 1.
+        """
+        if not isinstance(months, int) or months < 1:
+            logger.error("Future Log refusé : %r mois", months)
+            raise InvalidDateError(
+                "Le Future Log doit couvrir au moins un mois"
+            )
+        self._start = month_start(start)
+        self._months = months
+
+    @property
+    def start(self) -> date:
+        """Retourne le premier jour du premier mois de la vue."""
+        return self._start
+
+    def months(self) -> list[date]:
+        """Retourne le premier jour de chaque mois de la vue, dans l'ordre."""
+        firsts = [self._start]
+        while len(firsts) < self._months:
+            firsts.append(next_month(firsts[-1]))
+        return firsts
+
+    def title(self) -> str:
+        """Retourne le titre, par exemple « Future Log : janvier 2027 »."""
+        firsts = self.months()
+        first_name = month_title(firsts[0]).lower()
+        if len(firsts) == 1:
+            return f"Future Log : {first_name}"
+        last_name = month_title(firsts[-1]).lower()
+        return f"Future Log : {first_name} à {last_name}"
+
+    def render(self, monthly_logs: Mapping[date, MonthlyLog],
+               events: Iterable[Event] = ()) -> str:
+        """Retourne la vue en rapid logging, mois par mois.
+
+        monthly_logs associe le premier jour d'un mois à son Monthly Log ;
+        un mois sans log ni événement affiche « (rien de prévu) ».
+        """
+        events = list(events)
+        title = self.title()
+        lines = [title, "=" * len(title)]
+        for first in self.months():
+            lines.append(month_title(first))
+            # On réutilise le calendrier du Monthly Log pour trier les
+            # événements du mois de la même façon.
+            calendar = MonthlyLog(first).calendar(events)
+            log = monthly_logs.get(first)
+            tasks = log.entries if log is not None else ()
+            if not calendar and not tasks:
+                lines.append("  (rien de prévu)")
+                continue
+            lines.extend(calendar_line(event) for event in calendar)
+            lines.extend(f"  {entry}" for entry in tasks)
         return "\n".join(lines)
