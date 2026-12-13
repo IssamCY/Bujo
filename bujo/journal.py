@@ -1,9 +1,11 @@
-"""Journal : entrées, logs, signifiants, migration et Future Log."""
+"""Journal : entrées, logs, migration, Future Log, collections et index."""
 
 import logging
 from datetime import date, time, timedelta
 
 from bujo.exceptions import (
+    CollectionNotFoundError,
+    DuplicateCollectionError,
     EntryNotFoundError,
     InvalidDateError,
     InvalidTransitionError,
@@ -11,6 +13,7 @@ from bujo.exceptions import (
 )
 from bujo.models import Entry, Event, Note, Signifier, Task, TaskState
 from bujo.pages import (
+    Collection,
     DailyLog,
     FutureLog,
     MonthlyLog,
@@ -23,6 +26,11 @@ logger = logging.getLogger(__name__)
 
 # Une page du journal : un Daily Log ou un Monthly Log.
 Page = DailyLog | MonthlyLog
+
+
+def count_text(count: int) -> str:
+    """Retourne « 1 entrée » ou « n entrées »."""
+    return f"{count} entrée" if count == 1 else f"{count} entrées"
 
 
 class Journal:
@@ -45,6 +53,9 @@ class Journal:
         # Associe l'id d'une entrée au log qui la contient : on retrouve
         # sa page directement, sans chercher dans tous les logs.
         self._homes: dict[int, Page] = {}
+        # Collections indexées par nom en minuscules : « Lectures » et
+        # « lectures » désignent la même collection.
+        self._collections: dict[str, Collection] = {}
 
     # ------------------------------------------------------------------
     # Ajout d'entrées
@@ -160,6 +171,9 @@ class Journal:
         home = self._homes.pop(entry_id)
         home.remove(entry_id)
         self._drop_if_empty(home)
+        # Une entrée supprimée disparaît aussi des collections.
+        for collection in self._collections.values():
+            collection.remove(entry_id)
         logger.info("Entrée supprimée : id=%d", entry_id)
 
     def pending_tasks(self) -> list[Task]:
@@ -350,6 +364,108 @@ class Journal:
         return view.render(self._monthly_logs, events)
 
     # ------------------------------------------------------------------
+    # Collections et index
+    # ------------------------------------------------------------------
+
+    def create_collection(self, name: str,
+                          description: str = "") -> Collection:
+        """Crée une collection vide et la retourne.
+
+        Lève EmptyNameError si le nom est vide et DuplicateCollectionError
+        si une collection porte déjà ce nom (sans tenir compte des
+        majuscules).
+        """
+        collection = Collection(name, description)
+        key = collection.name.lower()
+        if key in self._collections:
+            logger.error("Collection déjà existante : %s", collection.name)
+            raise DuplicateCollectionError(
+                f"La collection « {collection.name} » existe déjà"
+            )
+        self._collections[key] = collection
+        logger.info("Collection créée : %s", collection.name)
+        return collection
+
+    def get_collection(self, name: str) -> Collection:
+        """Retourne la collection ; lève CollectionNotFoundError sinon."""
+        key = name.strip().lower()
+        if key not in self._collections:
+            logger.error("Collection introuvable : %s", name)
+            raise CollectionNotFoundError(
+                f"Aucune collection nommée « {name} »"
+            )
+        return self._collections[key]
+
+    def collections(self) -> list[Collection]:
+        """Retourne les collections, dans l'ordre de création."""
+        return list(self._collections.values())
+
+    def delete_collection(self, name: str) -> None:
+        """Supprime la collection ; ses entrées restent dans leurs logs."""
+        collection = self.get_collection(name)
+        del self._collections[collection.name.lower()]
+        logger.info("Collection supprimée : %s", collection.name)
+
+    def add_to_collection(self, name: str, entry_id: int) -> None:
+        """Range une entrée existante dans la collection.
+
+        Lève CollectionNotFoundError ou EntryNotFoundError.
+        """
+        collection = self.get_collection(name)
+        collection.add(self.get_entry(entry_id))
+        logger.info("Entrée %d rangée dans la collection %s",
+                    entry_id, collection.name)
+
+    def remove_from_collection(self, name: str, entry_id: int) -> None:
+        """Retire une entrée de la collection (elle reste dans son log)."""
+        collection = self.get_collection(name)
+        if entry_id not in collection:
+            logger.error("L'entrée %d n'est pas dans la collection %s",
+                         entry_id, collection.name)
+            raise EntryNotFoundError(
+                f"L'entrée {entry_id} n'est pas dans « {collection.name} »"
+            )
+        collection.remove(entry_id)
+        logger.info("Entrée %d retirée de la collection %s",
+                    entry_id, collection.name)
+
+    def collections_of(self, entry_id: int) -> list[Collection]:
+        """Retourne les collections qui contiennent l'entrée."""
+        self.get_entry(entry_id)
+        return [c for c in self._collections.values() if entry_id in c]
+
+    def render_collection(self, name: str) -> str:
+        """Retourne la collection en rapid logging."""
+        return self.get_collection(name).render()
+
+    def index(self) -> dict[str, list[str]]:
+        """Retourne la table des matières : section -> titres des pages.
+
+        Les sections sont, dans l'ordre : Future Log, Monthly Logs,
+        Daily Logs et Collections. Les logs sont triés par date ; chaque
+        titre est suivi du nombre d'entrées de la page.
+        """
+        return {
+            "Future Log": ["Future Log"],
+            "Monthly Logs": [f"{log.title()} ({count_text(len(log))})"
+                             for log in self.monthly_logs()],
+            "Daily Logs": [f"{log.title()} ({count_text(len(log))})"
+                           for log in self.daily_logs()],
+            "Collections": [f"{c.title()} ({count_text(len(c))})"
+                            for c in self._collections.values()],
+        }
+
+    def render_index(self) -> str:
+        """Retourne l'index en texte : une section puis ses pages."""
+        lines = ["Index", "====="]
+        for section, titles in self.index().items():
+            lines.append(section)
+            if section == "Future Log":
+                continue
+            lines.extend(f"  {title}" for title in titles or ["(aucun)"])
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
     # Méthodes privées
     # ------------------------------------------------------------------
 
@@ -389,12 +505,16 @@ class Journal:
     def _copy_task(self, task: Task, log_date: date, log: Page) -> Task:
         """Écrit dans le log une copie « à faire » de la tâche et la retourne.
 
-        La copie garde le nom, la description et le signifiant ; son
-        origin_id permet de remonter à la tâche d'origine.
+        La copie garde le nom, la description, le signifiant et les
+        collections ; son origin_id permet de remonter à la tâche d'origine.
         """
         copy = Task(self._next_id, task.name, task.description, log_date,
                     origin_id=task.id, signifier=task.signifier)
         self._register(copy, log)
+        # La copie reste rangée dans les mêmes collections que l'origine.
+        for collection in self._collections.values():
+            if task.id in collection:
+                collection.add(copy)
         return copy
 
     def _get_task(self, entry_id: int) -> Task:

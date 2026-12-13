@@ -1,11 +1,11 @@
-"""Pages du journal : Daily Logs, Monthly Logs et Future Log."""
+"""Pages du journal : Daily/Monthly Logs, Future Log et collections."""
 
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
 
-from bujo.exceptions import InvalidDateError
+from bujo.exceptions import EmptyNameError, InvalidDateError
 from bujo.models import Entry, Event, Task, TaskState
 
 logger = logging.getLogger(__name__)
@@ -181,6 +181,35 @@ class MonthlyLog(Log):
         else:
             lines.append(f"  {NO_ENTRY_TEXT}")
         return "\n".join(lines)
+
+
+class Collection(Log):
+    """Collection : page thématique libre (lectures, projet, courses...).
+
+    Une collection regroupe des entrées déjà écrites dans les Daily Logs
+    ou les Monthly Logs : elle garde une référence vers elles, sans les
+    copier. Une même entrée peut donc figurer dans plusieurs collections.
+    """
+
+    def __init__(self, name: str, description: str = "") -> None:
+        """Crée une collection vide ; lève EmptyNameError si nom vide."""
+        super().__init__()
+        if name.strip() == "":
+            logger.error("Collection refusée : nom vide")
+            raise EmptyNameError(
+                "Le nom d'une collection ne peut pas être vide"
+            )
+        self._name = name.strip()
+        self.description = description
+
+    @property
+    def name(self) -> str:
+        """Retourne le nom de la collection (lecture seule)."""
+        return self._name
+
+    def title(self) -> str:
+        """Retourne le titre de la page : le nom de la collection."""
+        return self._name
 
 
 class FutureLog:
