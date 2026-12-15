@@ -45,8 +45,9 @@ FORMAT_VERSION = 1
 
 
 def count_text(count: int) -> str:
-    """Retourne « 1 entrée » ou « n entrées »."""
-    return f"{count} entrée" if count == 1 else f"{count} entrées"
+    """Retourne « 0 entrée », « 1 entrée » ou « n entrées »."""
+    # En français, 0 et 1 sont au singulier.
+    return f"{count} entrée" if count <= 1 else f"{count} entrées"
 
 
 class Journal:
