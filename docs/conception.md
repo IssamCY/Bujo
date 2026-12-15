@@ -19,7 +19,10 @@ BujoError (mère)
   ├── InvalidDateError
   ├── InvalidTransitionError
   ├── LogNotFoundError          (niveau 2)
-  └── InvalidSignifierError     (niveau 2)
+  ├── InvalidSignifierError     (niveau 2)
+  ├── CollectionNotFoundError   (niveau 3)
+  ├── DuplicateCollectionError  (niveau 3)
+  └── InvalidJournalFileError   (niveau 3)
 ```
 
 Règle de transitions : seule une tâche `TODO` peut changer d'état.
@@ -94,6 +97,62 @@ Choix de conception :
   une erreur ; `get_*` lève `LogNotFoundError`.
 - Dates : `datetime` accepté partout et ramené au jour (`to_day`).
 
+## Future Log, collections, sauvegarde, export et recherche (niveau 3)
+
+```
+FutureLog(start, months=6)        vue des mois à venir (pas une Log)
+  months() / title() / render(monthly_logs, events)
+Collection(name, description)     hérite de Log, nom en lecture seule
+
+Entry.to_dict() / Task|Event|Note.from_dict(data) / entry_from_dict(data)
+
+Journal (ajouts)
+  add_future_task(name, month, ...)     tâche sur un mois à venir
+  future_log(start, months) / render_future_log(start, months)
+  create_collection / get_collection / collections / delete_collection
+  add_to_collection / remove_from_collection / collections_of
+  render_collection(name) / index() / render_index()
+  export_daily_log_markdown(day) / export_month_markdown(month)
+  search(entry_type, state, signifier, start, end, keyword)
+  find_by_name(name)
+  to_dict() / Journal.from_dict(data)
+
+storage.py   save_journal(journal, path) / load_journal(path)
+export.py    entry_to_markdown, daily_log_to_markdown, month_to_markdown,
+             save_markdown
+search.py    search_entries(entries, ...critères)
+```
+
+Choix de conception :
+- **Future Log calculé.** Comme le calendrier d'un Monthly Log, il n'est pas
+  stocké : il reprend, mois par mois, les tâches des Monthly Logs et les
+  événements du mois. Planifier une tâche (`schedule_task`) ou en noter une
+  pour plus tard (`add_future_task`) l'écrit dans le Monthly Log du mois
+  choisi : elle apparaît donc toute seule dans le Future Log.
+- **Collections = références.** Une collection garde un lien vers des entrées
+  écrites dans les Daily/Monthly Logs, sans les copier. Une entrée peut être
+  dans plusieurs collections ; la supprimer la retire de partout ; la copie
+  d'une tâche migrée reste dans les mêmes collections. Les noms de
+  collections sont uniques, sans tenir compte des majuscules.
+- **Index** : quatre sections (Future Log, Monthly Logs, Daily Logs,
+  Collections), pages triées par date avec leur nombre d'entrées.
+- **Sauvegarde en JSON, jamais pickle** : relire un pickle peut exécuter du
+  code. Le JSON n'est que des données, toutes vérifiées au chargement
+  (types, dates, états, ids uniques, compteur). Toute anomalie lève
+  `InvalidJournalFileError`. L'écriture passe par un fichier temporaire
+  renommé ensuite (pas de fichier à moitié écrit), le fichier est privé
+  (`0o600`) et sa taille est limitée à 10 Mo.
+- **Le compteur d'ids est sauvegardé** : un id supprimé n'est jamais
+  réattribué, même après rechargement. Les états sont remis tels quels
+  (une tâche terminée reste terminée, sans repasser par les transitions).
+- **Export Markdown** : symboles en code, tâche abandonnée barrée
+  (`~~nom~~`), caractères spéciaux Markdown échappés. L'export d'un mois
+  contient le calendrier, les tâches du mois puis chaque Daily Log du mois.
+- **Recherche** : critères combinés (ET), chacun facultatif. La période
+  compare la date du log, sauf pour un événement (jour où il a lieu). La
+  recherche par nom (`find_by_name`) n'est qu'une facilité : c'est l'id
+  qui identifie une entrée.
+
 ## Architecture des fichiers
 
 ```
@@ -102,22 +161,28 @@ bujo/
 │   ├── __init__.py
 │   ├── exceptions.py       BujoError et ses filles
 │   ├── models.py           TaskState, Signifier, Entry, Task, Event, Note
-│   ├── pages.py            Log, DailyLog, MonthlyLog, fonctions de dates
-│   ├── journal.py          Journal (niveaux 1 et 2)
+│   ├── pages.py            Log, DailyLog, MonthlyLog, Collection, FutureLog
+│   ├── journal.py          Journal (niveaux 1, 2 et 3)
+│   ├── storage.py          sauvegarde et rechargement JSON
+│   ├── export.py           export Markdown
+│   ├── search.py           recherche par critères
 │   └── logging_config.py   configuration de logging (2 fichiers)
 ├── tests/
 │   ├── test_models.py, test_journal.py        (niveau 1)
 │   ├── test_pages.py, test_organisation.py    (logs)
 │   ├── test_migration.py, test_signifiers.py
 │   ├── test_display.py                        (rapid logging)
+│   ├── test_future_log.py, test_collections.py (niveau 3)
+│   ├── test_storage.py, test_export.py, test_search.py
 │   └── test_journal_logs*.py, test_exceptions.py, ...
 ├── docs/
 ├── logs/
+├── exemples/               journal.json et novembre-2026.md (démo)
 ├── .github/workflows/ci.yml
 ├── requirements.txt
 ├── README.md
 └── .gitignore
 ```
 
-Dépendances : exceptions <- models <- pages <- journal ; logging_config utilisé par demo.py.
+Dépendances : exceptions <- models <- pages <- export, search <- journal <- storage ; logging_config utilisé par demo.py.
 Les tests se lancent avec `python -m pytest`.
