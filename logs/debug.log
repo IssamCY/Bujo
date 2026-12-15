@@ -1,31 +1,63 @@
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Daily Log créé : 2026-11-26
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Entrée ajoutée : id=1, type=Task, nom=Faire les courses
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Entrée ajoutée : id=2, type=Task, nom=Rendre le rapport
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Entrée ajoutée : id=3, type=Task, nom=Rénover la cuisine
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Entrée ajoutée : id=4, type=Note, nom=Idée
-2026-11-27 10:23:15,426 | INFO     | bujo.journal | Entrée ajoutée : id=5, type=Event, nom=Partiel
-2026-11-27 10:23:15,426 | INFO     | bujo.models | Tâche 1 : a_faire -> terminee
-2026-11-27 10:23:15,426 | INFO     | bujo.models | Tâche 3 : a_faire -> abandonnee
-2026-11-27 10:23:15,426 | DEBUG    | bujo.journal | 1 tâche(s) à faire
-2026-11-27 10:23:15,427 | DEBUG    | bujo.journal | 1 tâche(s) à faire
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Signifiant de l'entrée 2 : priorite
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=6, type=Note, nom=Apprendre pytest
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Monthly Log créé : 11/2026
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=7, type=Task, nom=Préparer le partiel
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=8, type=Task, nom=Réserver le train de Noël
-2026-11-27 10:23:15,427 | INFO     | bujo.models | Tâche 2 : a_faire -> migree
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Daily Log créé : 2026-11-27
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=9, type=Task, nom=Rendre le rapport
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Migration du 2026-11-26 vers le 2026-11-27 : 1 tâche(s)
-2026-11-27 10:23:15,427 | INFO     | bujo.models | Tâche 7 : a_faire -> migree
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Monthly Log créé : 12/2026
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=10, type=Task, nom=Préparer le partiel
-2026-11-27 10:23:15,427 | INFO     | bujo.models | Tâche 8 : a_faire -> migree
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Entrée ajoutée : id=11, type=Task, nom=Réserver le train de Noël
-2026-11-27 10:23:15,427 | INFO     | bujo.journal | Migration de 11/2026 vers 12/2026 : 2 tâche(s)
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Entrée introuvable : id=999
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> migree
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | L'entrée 4 (Note) ne peut pas être migrée
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Daily Log introuvable : 2000-01-01
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Daily Log créé : 2026-11-26
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=1, type=Task, nom=Faire les courses
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=2, type=Task, nom=Rendre le rapport
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=3, type=Task, nom=Rénover la cuisine
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=4, type=Note, nom=Idée
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=5, type=Event, nom=Partiel
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 1 : a_faire -> terminee
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 3 : a_faire -> abandonnee
+2026-12-13 12:29:55,451 | DEBUG    | bujo.journal | 1 tâche(s) à faire
+2026-12-13 12:29:55,451 | DEBUG    | bujo.journal | 1 tâche(s) à faire
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Signifiant de l'entrée 2 : priorite
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=6, type=Note, nom=Apprendre pytest
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Monthly Log créé : 11/2026
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=7, type=Task, nom=Préparer le partiel
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=8, type=Task, nom=Réserver le train de Noël
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 2 : a_faire -> migree
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Daily Log créé : 2026-11-27
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=9, type=Task, nom=Rendre le rapport
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Migration du 2026-11-26 vers le 2026-11-27 : 1 tâche(s)
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 7 : a_faire -> migree
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Monthly Log créé : 12/2026
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=10, type=Task, nom=Préparer le partiel
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 8 : a_faire -> migree
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=11, type=Task, nom=Réserver le train de Noël
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Migration de 11/2026 vers 12/2026 : 2 tâche(s)
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=12, type=Task, nom=Choisir un sujet de mémoire
+2026-12-13 12:29:55,451 | INFO     | bujo.models | Tâche 12 : a_faire -> planifiee
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Monthly Log créé : 02/2027
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=13, type=Task, nom=Choisir un sujet de mémoire
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Monthly Log créé : 06/2027
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=14, type=Task, nom=Réserver les vacances
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée ajoutée : id=15, type=Event, nom=Soutenance
+2026-12-13 12:29:55,451 | DEBUG    | bujo.journal | Affichage du Future Log à partir de 12/2026
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Collection créée : Études
+2026-12-13 12:29:55,451 | DEBUG    | bujo.search | Recherche : 3 entrée(s) trouvée(s)
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée 5 rangée dans la collection Études
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée 7 rangée dans la collection Études
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée 10 rangée dans la collection Études
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Entrée 12 rangée dans la collection Études
+2026-12-13 12:29:55,451 | DEBUG    | bujo.search | Recherche : 5 entrée(s) trouvée(s)
+2026-12-13 12:29:55,451 | INFO     | bujo.journal | Export Markdown du mois 11/2026
+2026-12-13 12:29:55,452 | INFO     | bujo.export | Export Markdown écrit dans exemples/novembre-2026.md
+2026-12-13 12:29:55,452 | INFO     | bujo.storage | Journal sauvegardé dans exemples/journal.json
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Daily Log créé : 2026-11-26
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Monthly Log créé : 11/2026
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Daily Log créé : 2026-11-27
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Monthly Log créé : 12/2026
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Monthly Log créé : 02/2027
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Monthly Log créé : 06/2027
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Collection créée : Études
+2026-12-13 12:29:55,452 | INFO     | bujo.journal | Journal rechargé : 15 entrée(s), 1 collection(s)
+2026-12-13 12:29:55,452 | INFO     | bujo.storage | Journal chargé depuis exemples/journal.json
+2026-12-13 12:29:55,452 | DEBUG    | bujo.search | Recherche : 15 entrée(s) trouvée(s)
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Entrée introuvable : id=999
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> migree
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | L'entrée 4 (Note) ne peut pas être migrée
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Daily Log introuvable : 2000-01-01
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Collection déjà existante : études
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Collection introuvable : Cuisine
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Tâche future refusée : 01/2000 n'est pas à venir
+2026-12-13 12:29:55,452 | ERROR    | bujo.storage | Chargement impossible de exemples/absent.json : [Errno 2] No such file or directory: 'exemples/absent.json'

@@ -1,6 +1,10 @@
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Entrée introuvable : id=999
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
-2026-11-27 10:23:15,428 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> migree
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | L'entrée 4 (Note) ne peut pas être migrée
-2026-11-27 10:23:15,428 | ERROR    | bujo.journal | Daily Log introuvable : 2000-01-01
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> terminee
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Entrée introuvable : id=999
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Création refusée : nom d'entrée vide
+2026-12-13 12:29:55,452 | ERROR    | bujo.models | Transition interdite pour la tâche 1 : terminee -> migree
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | L'entrée 4 (Note) ne peut pas être migrée
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Daily Log introuvable : 2000-01-01
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Collection déjà existante : études
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Collection introuvable : Cuisine
+2026-12-13 12:29:55,452 | ERROR    | bujo.journal | Tâche future refusée : 01/2000 n'est pas à venir
+2026-12-13 12:29:55,452 | ERROR    | bujo.storage | Chargement impossible de exemples/absent.json : [Errno 2] No such file or directory: 'exemples/absent.json'
