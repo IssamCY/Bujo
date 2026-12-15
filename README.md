@@ -3,7 +3,8 @@
 Projet ING1 GIA, CY Tech. Bibliothèque qui modélise un Bullet Journal :
 tâches, événements et notes, rangés en Daily Logs et Monthly Logs, avec
 cycle de vie des tâches, migration, signifiants, affichage en rapid logging,
-journalisation (`logging`) et tests (`pytest`). Niveaux 1 et 2 du sujet.
+Future Log, collections, index, sauvegarde JSON, export Markdown, recherche,
+journalisation (`logging`) et tests (`pytest`). Niveaux 1, 2 et 3 du sujet.
 
 ## Installation
 
@@ -49,8 +50,37 @@ journal.migrate_month(jour)
 print(journal.render_monthly_log(date(2026, 12, 1)))
 ```
 
-Un scénario complet est fourni : `python demo.py`. Il génère aussi les
-fichiers de logs dans `logs/`.
+Suite de l'exemple avec le niveau 3 :
+
+```python
+from bujo.export import save_markdown
+from bujo.models import Task
+from bujo.storage import load_journal, save_journal
+
+# Future Log : planifier une tâche, ou en noter une pour plus tard.
+journal.add_future_task("Réserver les vacances", date(2027, 6, 1))
+print(journal.render_future_log(date(2026, 12, 1), months=7))
+
+# Collections et index.
+journal.create_collection("Études", "Tout ce qui concerne les cours")
+for entree in journal.search(keyword="partiel"):
+    journal.add_to_collection("Études", entree.id)
+print(journal.render_collection("Études"))
+print(journal.render_index())
+
+# Recherche par critères combinés.
+journal.search(entry_type=Task, signifier=Signifier.PRIORITY,
+               start=date(2026, 11, 1), end=date(2026, 11, 30))
+
+# Export Markdown et sauvegarde JSON.
+save_markdown(journal.export_month_markdown(jour), "novembre-2026.md")
+save_journal(journal, "journal.json")
+journal = load_journal("journal.json")
+```
+
+Un scénario complet est fourni : `python demo.py`. Il génère les fichiers
+de logs dans `logs/`, ainsi qu'une sauvegarde JSON et un export Markdown
+dans `exemples/`.
 
 ## Fonctionnalités
 
@@ -88,6 +118,25 @@ un mois **postérieur** (par défaut le mois suivant). Seule une tâche « à
 faire » peut migrer ; une note ou un événement ne migre pas
 (`InvalidTransitionError`). Une migration refusée ne modifie rien.
 
+### Niveau 3 : pour aller plus loin
+
+- **Future Log** : `render_future_log(start, months)` affiche les mois à
+  venir avec leurs événements et leurs tâches ; `add_future_task` note une
+  tâche sur un mois futur, `schedule_task` y envoie une tâche existante
+- **Collections** : pages thématiques (`create_collection`,
+  `add_to_collection`, `remove_from_collection`, `render_collection`...).
+  Une collection référence des entrées existantes sans les copier
+- **Index** : `index()` et `render_index()` listent Future Log, Monthly
+  Logs, Daily Logs et collections
+- **Sauvegarde JSON** : `save_journal` et `load_journal` (module
+  `bujo.storage`). Pas de pickle ; fichier vérifié au chargement
+  (`InvalidJournalFileError`), écriture atomique, fichier privé
+- **Export Markdown** : `export_daily_log_markdown`,
+  `export_month_markdown` et `save_markdown` (module `bujo.export`)
+- **Recherche** : `search(entry_type, state, signifier, start, end,
+  keyword)`, critères combinables ; `find_by_name` en complément
+- **Couverture de tests** : 100 %, la CI échoue sous 90 %
+
 ## Symboles (rapid logging)
 
 | Symbole | Signification |
@@ -102,23 +151,28 @@ faire » peut migrer ; une note ou un événement ne migre pas
 | `*` | signifiant : priorité (devant le symbole : `* •`) |
 | `!` | signifiant : idée (devant le symbole : `! -`) |
 
+Dans l'export Markdown, le nom d'une tâche abandonnée est en plus barré
+(`~~nom~~`).
+
 ## Tests et qualité
 
 ```bash
-python -m pytest --cov=bujo
+python -m pytest --cov=bujo --cov-report=term-missing --cov-fail-under=90
 flake8 bujo tests
 ```
 
 Une intégration continue (GitHub Actions) lance ces vérifications à chaque
-envoi.
+envoi : PEP 8, présence des docstrings, tests et couverture d'au moins 90 %.
 
 ## Structure du dépôt
 
 ```
-bujo/        le package (exceptions, models, pages, journal, logging_config)
+bujo/        le package (exceptions, models, pages, journal, storage,
+             export, search, logging_config)
 tests/       les tests pytest
 docs/        glossaire et conception
 logs/        fichiers de logs produits par demo.py
+exemples/    sauvegarde JSON et export Markdown produits par demo.py
 demo.py      scénario de démonstration
 ```
 
@@ -127,6 +181,8 @@ demo.py      scénario de démonstration
 Issam Dougarem
 
 Ayoub Benmoualli
+
+Ayman Yazid
 
 ## Sources
 

@@ -4,6 +4,7 @@ import logging
 from abc import ABC, abstractmethod
 from datetime import date, datetime, time
 from enum import Enum
+from typing import Any
 
 from bujo.exceptions import (
     EmptyNameError,
@@ -107,6 +108,32 @@ class Entry(ABC):
     def symbol(self) -> str:
         """Retourne le symbole du rapid logging de l'entrée."""
 
+    def to_dict(self) -> dict[str, Any]:
+        """Retourne l'entrée sous forme de dictionnaire (pour le JSON).
+
+        Les dates sont écrites au format ISO (« 2026-11-26 ») et le
+        signifiant par sa valeur (« priorite », « idee » ou None).
+        """
+        return {
+            "type": type(self).__name__.lower(),
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "created_at": self.created_at.isoformat(),
+            "log_date": self.log_date.isoformat(),
+            "signifier": self._signifier.value if self._signifier else None,
+        }
+
+    def _restore_created_at(self, data: dict[str, Any]) -> None:
+        """Remet la date de création lue dans un dictionnaire."""
+        self.created_at = datetime.fromisoformat(data["created_at"])
+
+    @staticmethod
+    def _read_signifier(data: dict[str, Any]) -> Signifier | None:
+        """Lit le signifiant d'un dictionnaire (ValueError s'il est faux)."""
+        value = data["signifier"]
+        return None if value is None else Signifier(value)
+
     def label(self) -> str:
         """Retourne « [signifiant] symbole nom », par exemple « * • Nom »."""
         if self._signifier is None:
@@ -160,6 +187,28 @@ class Task(Entry):
         """Marque la tâche comme planifiée (seulement si elle est à faire)."""
         self._change_state(TaskState.SCHEDULED)
 
+    def to_dict(self) -> dict[str, Any]:
+        """Retourne la tâche en dictionnaire, avec son état et son origine."""
+        data = super().to_dict()
+        data["state"] = self._state.value
+        data["origin_id"] = self.origin_id
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Task":
+        """Recrée une tâche à partir de to_dict, état compris.
+
+        L'état est remis directement, sans passer par les transitions :
+        une tâche terminée hier doit rester terminée après rechargement.
+        """
+        task = cls(data["id"], data["name"], data["description"],
+                   date.fromisoformat(data["log_date"]),
+                   origin_id=data["origin_id"],
+                   signifier=cls._read_signifier(data))
+        task._state = TaskState(data["state"])
+        task._restore_created_at(data)
+        return task
+
     def _change_state(self, new_state: TaskState) -> None:
         """Change l'état ; lève InvalidTransitionError si c'est interdit."""
         if self._state != TaskState.TODO:
@@ -198,6 +247,27 @@ class Event(Entry):
         """Retourne le symbole d'un événement."""
         return "○"
 
+    def to_dict(self) -> dict[str, Any]:
+        """Retourne l'événement en dictionnaire, avec sa date et son heure."""
+        data = super().to_dict()
+        data["event_date"] = self.event_date.isoformat()
+        data["event_time"] = (self.event_time.isoformat()
+                              if self.event_time is not None else None)
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Event":
+        """Recrée un événement à partir de to_dict."""
+        event_time = data["event_time"]
+        event = cls(data["id"], data["name"],
+                    date.fromisoformat(data["event_date"]),
+                    data["description"],
+                    time.fromisoformat(event_time) if event_time else None,
+                    date.fromisoformat(data["log_date"]),
+                    cls._read_signifier(data))
+        event._restore_created_at(data)
+        return event
+
     def time_text(self) -> str:
         """Retourne « à HH:MM » si l'événement a une heure, sinon rien."""
         if self.event_time is None:
@@ -222,3 +292,31 @@ class Note(Entry):
     def symbol(self) -> str:
         """Retourne le symbole d'une note."""
         return "-"
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Note":
+        """Recrée une note à partir de to_dict."""
+        note = cls(data["id"], data["name"], data["description"],
+                   date.fromisoformat(data["log_date"]),
+                   cls._read_signifier(data))
+        note._restore_created_at(data)
+        return note
+
+
+# Associe la valeur « type » d'un dictionnaire à la classe à recréer.
+ENTRY_TYPES: dict[str, type[Task] | type[Event] | type[Note]] = {
+    "task": Task,
+    "event": Event,
+    "note": Note,
+}
+
+
+def entry_from_dict(data: dict[str, Any]) -> Entry:
+    """Recrée une entrée (tâche, événement ou note) à partir de to_dict.
+
+    Lève KeyError, TypeError ou ValueError si le dictionnaire est mal
+    formé ; c'est le chargement du journal qui transforme ces erreurs en
+    InvalidJournalFileError.
+    """
+    entry_class = ENTRY_TYPES[data["type"]]
+    return entry_class.from_dict(data)

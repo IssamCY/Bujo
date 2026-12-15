@@ -4,9 +4,12 @@ import pytest
 
 from bujo.exceptions import (
     BujoError,
+    CollectionNotFoundError,
+    DuplicateCollectionError,
     EmptyNameError,
     EntryNotFoundError,
     InvalidDateError,
+    InvalidJournalFileError,
     InvalidSignifierError,
     InvalidTransitionError,
     LogNotFoundError,
@@ -19,6 +22,9 @@ TOUTES_LES_EXCEPTIONS = [
     InvalidTransitionError,
     LogNotFoundError,
     InvalidSignifierError,
+    CollectionNotFoundError,
+    DuplicateCollectionError,
+    InvalidJournalFileError,
 ]
 
 

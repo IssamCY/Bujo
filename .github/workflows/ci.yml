@@ -23,4 +23,4 @@ jobs:
         run: flake8 bujo tests
 
       - name: Lancer les tests
-        run: python -m pytest --cov=bujo
+        run: python -m pytest --cov=bujo --cov-report=term-missing --cov-fail-under=90

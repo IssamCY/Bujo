@@ -1,17 +1,34 @@
-"""Journal : entrées, Daily/Monthly Logs, signifiants et migration."""
+"""Journal : entrées, logs, migration, Future Log, collections et index."""
 
 import logging
 from datetime import date, time, timedelta
+from typing import Any
 
 from bujo.exceptions import (
+    BujoError,
+    CollectionNotFoundError,
+    DuplicateCollectionError,
     EntryNotFoundError,
     InvalidDateError,
+    InvalidJournalFileError,
     InvalidTransitionError,
     LogNotFoundError,
 )
-from bujo.models import Entry, Event, Note, Signifier, Task, TaskState
+from bujo.export import daily_log_to_markdown, month_to_markdown
+from bujo.search import search_entries
+from bujo.models import (
+    Entry,
+    Event,
+    Note,
+    Signifier,
+    Task,
+    TaskState,
+    entry_from_dict,
+)
 from bujo.pages import (
+    Collection,
     DailyLog,
+    FutureLog,
     MonthlyLog,
     month_start,
     next_month,
@@ -22,6 +39,15 @@ logger = logging.getLogger(__name__)
 
 # Une page du journal : un Daily Log ou un Monthly Log.
 Page = DailyLog | MonthlyLog
+
+# Version du format de sauvegarde : à augmenter si la structure change.
+FORMAT_VERSION = 1
+
+
+def count_text(count: int) -> str:
+    """Retourne « 0 entrée », « 1 entrée » ou « n entrées »."""
+    # En français, 0 et 1 sont au singulier.
+    return f"{count} entrée" if count <= 1 else f"{count} entrées"
 
 
 class Journal:
@@ -44,6 +70,9 @@ class Journal:
         # Associe l'id d'une entrée au log qui la contient : on retrouve
         # sa page directement, sans chercher dans tous les logs.
         self._homes: dict[int, Page] = {}
+        # Collections indexées par nom en minuscules : « Lectures » et
+        # « lectures » désignent la même collection.
+        self._collections: dict[str, Collection] = {}
 
     # ------------------------------------------------------------------
     # Ajout d'entrées
@@ -75,6 +104,23 @@ class Journal:
                     signifier=signifier)
         self._register(task, self._monthly_log(first))
         return task
+
+    def add_future_task(self, name: str, month: date, description: str = "",
+                        signifier: Signifier | None = None) -> Task:
+        """Note une tâche dans le Future Log, sur un mois à venir.
+
+        La tâche est écrite dans le Monthly Log de ce mois, qui doit être
+        postérieur au mois en cours (sinon InvalidDateError). Retourne la
+        tâche créée.
+        """
+        first = month_start(month)
+        if first <= month_start(date.today()):
+            logger.error("Tâche future refusée : %s n'est pas à venir",
+                         f"{first:%m/%Y}")
+            raise InvalidDateError(
+                "Le mois d'une tâche future doit être après le mois en cours"
+            )
+        return self.add_monthly_task(name, description, first, signifier)
 
     def add_event(self, name: str, event_date: date, description: str = "",
                   event_time: time | None = None,
@@ -142,7 +188,35 @@ class Journal:
         home = self._homes.pop(entry_id)
         home.remove(entry_id)
         self._drop_if_empty(home)
+        # Une entrée supprimée disparaît aussi des collections.
+        for collection in self._collections.values():
+            collection.remove(entry_id)
         logger.info("Entrée supprimée : id=%d", entry_id)
+
+    def search(self, entry_type: type[Entry] | None = None,
+               state: TaskState | None = None,
+               signifier: Signifier | None = None,
+               start: date | None = None, end: date | None = None,
+               keyword: str | None = None) -> list[Entry]:
+        """Retourne les entrées qui respectent tous les critères donnés.
+
+        Exemple : search(entry_type=Task, signifier=Signifier.PRIORITY,
+        start=date(2026, 12, 1), keyword="rapport"). Voir
+        bujo.search.search_entries pour le détail des critères.
+        """
+        return search_entries(self._entries.values(), entry_type, state,
+                              signifier, start, end, keyword)
+
+    def find_by_name(self, name: str) -> list[Entry]:
+        """Retourne les entrées qui portent exactement ce nom.
+
+        Facilité secondaire : plusieurs entrées peuvent avoir le même nom,
+        c'est l'identifiant qui reste la référence. Les majuscules et les
+        espaces autour du nom ne comptent pas.
+        """
+        wanted = name.strip().casefold()
+        return [e for e in self._entries.values()
+                if e.name.casefold() == wanted]
 
     def pending_tasks(self) -> list[Task]:
         """Retourne les tâches à faire, dans l'ordre de création."""
@@ -312,6 +386,232 @@ class Journal:
         events = [e for e in self._entries.values() if isinstance(e, Event)]
         return log.render(events)
 
+    def future_log(self, start: date | None = None,
+                   months: int = 6) -> FutureLog:
+        """Retourne la vue Future Log de « months » mois.
+
+        Sans start, la vue commence au mois suivant le mois en cours.
+        """
+        if start is None:
+            start = next_month(date.today())
+        return FutureLog(start, months)
+
+    def render_future_log(self, start: date | None = None,
+                          months: int = 6) -> str:
+        """Retourne le Future Log en rapid logging (voir future_log)."""
+        events = [e for e in self._entries.values() if isinstance(e, Event)]
+        view = self.future_log(start, months)
+        logger.debug("Affichage du Future Log à partir de %s",
+                     f"{view.start:%m/%Y}")
+        return view.render(self._monthly_logs, events)
+
+    def export_daily_log_markdown(self, day: date) -> str:
+        """Retourne le Daily Log du jour en Markdown.
+
+        Un jour sans entrée donne un log vide (pas d'erreur).
+        """
+        day = to_day(day)
+        log = self._daily_logs.get(day)
+        logger.info("Export Markdown du Daily Log du %s", day)
+        return daily_log_to_markdown(log if log is not None
+                                     else DailyLog(day))
+
+    def export_month_markdown(self, month: date) -> str:
+        """Retourne tout le mois en Markdown : calendrier, tâches, jours."""
+        first = month_start(month)
+        events = [e for e in self._entries.values() if isinstance(e, Event)]
+        logger.info("Export Markdown du mois %s", f"{first:%m/%Y}")
+        return month_to_markdown(first, self._monthly_logs.get(first),
+                                 events, self.daily_logs())
+
+    # ------------------------------------------------------------------
+    # Collections et index
+    # ------------------------------------------------------------------
+
+    def create_collection(self, name: str,
+                          description: str = "") -> Collection:
+        """Crée une collection vide et la retourne.
+
+        Lève EmptyNameError si le nom est vide et DuplicateCollectionError
+        si une collection porte déjà ce nom (sans tenir compte des
+        majuscules).
+        """
+        collection = Collection(name, description)
+        key = collection.name.lower()
+        if key in self._collections:
+            logger.error("Collection déjà existante : %s", collection.name)
+            raise DuplicateCollectionError(
+                f"La collection « {collection.name} » existe déjà"
+            )
+        self._collections[key] = collection
+        logger.info("Collection créée : %s", collection.name)
+        return collection
+
+    def get_collection(self, name: str) -> Collection:
+        """Retourne la collection ; lève CollectionNotFoundError sinon."""
+        key = name.strip().lower()
+        if key not in self._collections:
+            logger.error("Collection introuvable : %s", name)
+            raise CollectionNotFoundError(
+                f"Aucune collection nommée « {name} »"
+            )
+        return self._collections[key]
+
+    def collections(self) -> list[Collection]:
+        """Retourne les collections, dans l'ordre de création."""
+        return list(self._collections.values())
+
+    def delete_collection(self, name: str) -> None:
+        """Supprime la collection ; ses entrées restent dans leurs logs."""
+        collection = self.get_collection(name)
+        del self._collections[collection.name.lower()]
+        logger.info("Collection supprimée : %s", collection.name)
+
+    def add_to_collection(self, name: str, entry_id: int) -> None:
+        """Range une entrée existante dans la collection.
+
+        Lève CollectionNotFoundError ou EntryNotFoundError.
+        """
+        collection = self.get_collection(name)
+        collection.add(self.get_entry(entry_id))
+        logger.info("Entrée %d rangée dans la collection %s",
+                    entry_id, collection.name)
+
+    def remove_from_collection(self, name: str, entry_id: int) -> None:
+        """Retire une entrée de la collection (elle reste dans son log)."""
+        collection = self.get_collection(name)
+        if entry_id not in collection:
+            logger.error("L'entrée %d n'est pas dans la collection %s",
+                         entry_id, collection.name)
+            raise EntryNotFoundError(
+                f"L'entrée {entry_id} n'est pas dans « {collection.name} »"
+            )
+        collection.remove(entry_id)
+        logger.info("Entrée %d retirée de la collection %s",
+                    entry_id, collection.name)
+
+    def collections_of(self, entry_id: int) -> list[Collection]:
+        """Retourne les collections qui contiennent l'entrée."""
+        self.get_entry(entry_id)
+        return [c for c in self._collections.values() if entry_id in c]
+
+    def render_collection(self, name: str) -> str:
+        """Retourne la collection en rapid logging."""
+        return self.get_collection(name).render()
+
+    def index(self) -> dict[str, list[str]]:
+        """Retourne la table des matières : section -> titres des pages.
+
+        Les sections sont, dans l'ordre : Future Log, Monthly Logs,
+        Daily Logs et Collections. Les logs sont triés par date ; chaque
+        titre est suivi du nombre d'entrées de la page.
+        """
+        return {
+            "Future Log": ["Future Log"],
+            "Monthly Logs": [f"{log.title()} ({count_text(len(log))})"
+                             for log in self.monthly_logs()],
+            "Daily Logs": [f"{log.title()} ({count_text(len(log))})"
+                           for log in self.daily_logs()],
+            "Collections": [f"{c.title()} ({count_text(len(c))})"
+                            for c in self._collections.values()],
+        }
+
+    def render_index(self) -> str:
+        """Retourne l'index en texte : une section puis ses pages."""
+        lines = ["Index", "====="]
+        for section, titles in self.index().items():
+            lines.append(section)
+            if section == "Future Log":
+                continue
+            lines.extend(f"  {title}" for title in titles or ["(aucun)"])
+        return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    # Conversion en dictionnaire (sauvegarde)
+    # ------------------------------------------------------------------
+
+    def to_dict(self) -> dict[str, Any]:
+        """Retourne tout le journal sous forme de dictionnaire.
+
+        Chaque entrée indique sa page (« daily » ou « monthly » et sa
+        date) ; les collections gardent la liste des ids qu'elles
+        contiennent. Le compteur d'ids est sauvegardé pour qu'un id
+        supprimé ne soit jamais réattribué après rechargement.
+        """
+        entries = []
+        for entry in self._entries.values():
+            data = entry.to_dict()
+            home = self._homes[entry.id]
+            if isinstance(home, DailyLog):
+                data["page"] = {"kind": "daily",
+                                "date": home.day.isoformat()}
+            else:
+                data["page"] = {"kind": "monthly",
+                                "date": home.month.isoformat()}
+            entries.append(data)
+        collections = [
+            {"name": c.name, "description": c.description,
+             "entry_ids": [entry.id for entry in c.entries]}
+            for c in self._collections.values()
+        ]
+        return {"format": FORMAT_VERSION, "next_id": self._next_id,
+                "entries": entries, "collections": collections}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Journal":
+        """Recrée un journal à partir de to_dict.
+
+        Lève InvalidJournalFileError si le dictionnaire est mal formé
+        (clé manquante, mauvais type, date invalide, id en double...).
+        Rien n'est exécuté : les données sont seulement lues et vérifiées.
+        """
+        try:
+            journal = cls._build_from_dict(data)
+        except (KeyError, TypeError, ValueError, AttributeError,
+                BujoError) as error:
+            logger.error("Journal illisible : %s (%s)",
+                         type(error).__name__, error)
+            raise InvalidJournalFileError(
+                f"Données de journal invalides : {error!r}"
+            ) from error
+        logger.info("Journal rechargé : %d entrée(s), %d collection(s)",
+                    len(journal._entries), len(journal._collections))
+        return journal
+
+    @classmethod
+    def _build_from_dict(cls, data: dict[str, Any]) -> "Journal":
+        """Construit le journal ; les erreurs sont traitées par from_dict."""
+        if data["format"] != FORMAT_VERSION:
+            raise ValueError(f"format inconnu : {data['format']!r}")
+        journal = cls()
+        for entry_data in data["entries"]:
+            entry = entry_from_dict(entry_data)
+            if not isinstance(entry.id, int) or entry.id < 1:
+                raise ValueError(f"id invalide : {entry.id!r}")
+            if entry.id in journal._entries:
+                raise ValueError(f"id en double : {entry.id}")
+            journal._place(entry, journal._page_from_dict(entry_data["page"]))
+        next_id = data["next_id"]
+        if not isinstance(next_id, int) or next_id <= max(journal._entries,
+                                                          default=0):
+            raise ValueError(f"compteur d'ids invalide : {next_id!r}")
+        journal._next_id = next_id
+        for collection_data in data["collections"]:
+            collection = journal.create_collection(
+                collection_data["name"], collection_data["description"])
+            for entry_id in collection_data["entry_ids"]:
+                collection.add(journal.get_entry(entry_id))
+        return journal
+
+    def _page_from_dict(self, page: dict[str, Any]) -> Page:
+        """Retourne (et crée si besoin) la page décrite par un dictionnaire."""
+        day = date.fromisoformat(page["date"])
+        if page["kind"] == "daily":
+            return self._daily_log(day)
+        if page["kind"] == "monthly":
+            return self._monthly_log(month_start(day))
+        raise ValueError(f"type de page inconnu : {page['kind']!r}")
+
     # ------------------------------------------------------------------
     # Méthodes privées
     # ------------------------------------------------------------------
@@ -342,22 +642,30 @@ class Journal:
 
     def _register(self, entry: Entry, log: Page) -> None:
         """Range l'entrée dans le log et prépare l'identifiant suivant."""
-        log.add(entry)
-        self._entries[entry.id] = entry
-        self._homes[entry.id] = log
+        self._place(entry, log)
         self._next_id += 1
         logger.info("Entrée ajoutée : id=%d, type=%s, nom=%s",
                     entry.id, type(entry).__name__, entry.name)
 
+    def _place(self, entry: Entry, log: Page) -> None:
+        """Écrit l'entrée dans le log et l'indexe par son identifiant."""
+        log.add(entry)
+        self._entries[entry.id] = entry
+        self._homes[entry.id] = log
+
     def _copy_task(self, task: Task, log_date: date, log: Page) -> Task:
         """Écrit dans le log une copie « à faire » de la tâche et la retourne.
 
-        La copie garde le nom, la description et le signifiant ; son
-        origin_id permet de remonter à la tâche d'origine.
+        La copie garde le nom, la description, le signifiant et les
+        collections ; son origin_id permet de remonter à la tâche d'origine.
         """
         copy = Task(self._next_id, task.name, task.description, log_date,
                     origin_id=task.id, signifier=task.signifier)
         self._register(copy, log)
+        # La copie reste rangée dans les mêmes collections que l'origine.
+        for collection in self._collections.values():
+            if task.id in collection:
+                collection.add(copy)
         return copy
 
     def _get_task(self, entry_id: int) -> Task:
